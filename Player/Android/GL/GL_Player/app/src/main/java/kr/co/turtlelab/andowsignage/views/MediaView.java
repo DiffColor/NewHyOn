@@ -72,6 +72,13 @@ public class MediaView extends RelativeLayout {
 
     List<MediaDataModel> cdmList;
 
+    /** Hand a single looping clip over this long before its end (GL board workaround). */
+    private static final int VIDEO_LOOP_SWAP_MARGIN_MS = 500;
+    /** Let the incoming player settle on screen before rebuilding the retired one. */
+    private static final long VIDEO_LOOP_REARM_DELAY_MS = 400L;
+    private boolean loopSwapInProgress = false;
+    private String loopStandbyPreparedPath = null;
+
     long tick = 0;
     long playTime = 1000;
     CONTENT_TYPE s_usedType = CONTENT_TYPE.Image;
@@ -1113,6 +1120,11 @@ public class MediaView extends RelativeLayout {
 
     private void preloadNextVideoIfNeeded(CONTENT_TYPE nextType, String nextPath, boolean nextMuted, final int configVersion) {
         if (nextType != CONTENT_TYPE.Video) {
+            return;
+        }
+        if (getConfiguredContentCount() <= 1) {
+            // There is no next content to stage, and maintainSingleContentLoopSwap() owns the
+            // standby view for the loop handover. Preloading here would park that view paused.
             return;
         }
         final String normalizedPath = normalizeLocalVideoPath(nextPath);
@@ -2185,6 +2197,10 @@ public class MediaView extends RelativeLayout {
         if (videoDurationMs <= 0) {
             return;
         }
+        if (getConfiguredContentCount() <= 1) {
+            maintainSingleContentLoopSwap(currentVideoView, videoDurationMs);
+            return;
+        }
         long configuredPlayTimeMs = getConfiguredPlayTimeMs();
         if (configuredPlayTimeMs <= videoDurationMs) {
             return;
@@ -2202,6 +2218,76 @@ public class MediaView extends RelativeLayout {
                     + " durationMs=" + videoDurationMs);
             currentVideoView.setLoop(shouldLoop);
         }
+    }
+
+    /**
+     * GL board (Hi3751V350) workaround for looping a single video content.
+     *
+     * <p>This board's MediaPlayer honours {@code setLooping()} for exactly one loop and then
+     * stops for good: {@code onCompletion} never fires and the instance cannot be revived -
+     * seekTo+start, pause+seek+start and pre-emptive seeking were all measured to fail. A single
+     * content is never re-presented either, because
+     * {@link #getContentTransitionDeadlineAtElapsedRealtimeMs()} returns 0 below two contents,
+     * so the clip froze on its last frame.
+     *
+     * <p>Hand playback to the second view shortly before the clip ends and rebuild the retired
+     * one, so no player ever reaches its end. Measured seamless (no non-playing sample across
+     * six loops) on a Hi3751V350 board with a standalone TurtleVideoView harness.
+     */
+    private void maintainSingleContentLoopSwap(TurtleVideoView currentVideoView, int videoDurationMs) {
+        final TurtleVideoView standby = (currentVideoView == videoView) ? videoView2 : videoView;
+        if (standby == null || standby == currentVideoView || loopSwapInProgress) {
+            return;
+        }
+        MediaDataModel content = getCurrentDisplayContentModel();
+        if (content == null) {
+            return;
+        }
+        final String path = normalizeLocalVideoPath(content.getFilePath());
+        if (!isPlayableLocalVideo(path)) {
+            return;
+        }
+
+        // Keep a fresh player parked off-screen, ready to take over.
+        if (!path.equals(loopStandbyPreparedPath)) {
+            loopStandbyPreparedPath = path;
+            standby.setLoop(false);
+            standby.setMuted(true);
+            showStandbyVideoView(standby);
+            standby.setVideoPath(path);
+            Log.i(CONTENT_TRACE_TAG, "loop standby prepared media=" + debugId()
+                    + " path=" + summarizePath(path));
+            return;
+        }
+        if (!standby.isPrepared()) {
+            return;
+        }
+
+        int positionMs = currentVideoView.getCurrentPosition();
+        if (positionMs < videoDurationMs - VIDEO_LOOP_SWAP_MARGIN_MS) {
+            return;
+        }
+
+        loopSwapInProgress = true;
+        loopStandbyPreparedPath = null;
+        final TurtleVideoView retired = currentVideoView;
+        Log.i(CONTENT_TRACE_TAG, "loop swap media=" + debugId()
+                + " positionMs=" + positionMs + " durationMs=" + videoDurationMs);
+
+        standby.setMuted(retired.isMuted());
+        standby.start();
+        showVideoOnScreen(standby);
+
+        postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                // The retired player is dead to this board; drop it and park the view so the
+                // next pulse prepares it again as the standby.
+                retired.stopPlayback();
+                showStandbyVideoView(retired);
+                loopSwapInProgress = false;
+            }
+        }, VIDEO_LOOP_REARM_DELAY_MS);
     }
 
     public void advanceContentFromLayoutTimer(long boundaryAtElapsedRealtimeMs) {

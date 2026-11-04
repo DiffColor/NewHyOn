@@ -226,6 +226,14 @@ public class TurtleVideoView extends TextureView implements TextureView.SurfaceT
         return mResumable;
     }
 
+    public boolean isPrepared() {
+        return mPreparedPlayer != null && mPrepared;
+    }
+
+    public boolean isMuted() {
+        return mMuted;
+    }
+
     public void setOnMediaPlayerChanged(onMediaPlayerChangedListener l) {
         mOnMediaPlayerChangedListener = l;
     }
