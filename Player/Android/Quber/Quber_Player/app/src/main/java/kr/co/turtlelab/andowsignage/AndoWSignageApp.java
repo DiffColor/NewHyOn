@@ -10,6 +10,7 @@ import java.io.File;
 
 import io.realm.Realm;
 import io.realm.RealmConfiguration;
+import kr.co.turtlelab.andowsignage.auth.LicenseAuthManager;
 import kr.co.turtlelab.andowsignage.dataproviders.PlayerDataProvider;
 import kr.co.turtlelab.andowsignage.tools.CanvasUtils;
 import kr.co.turtlelab.andowsignage.tools.LocalPathUtils;
@@ -78,6 +79,8 @@ public class AndoWSignageApp extends Application {
 		QuberAgentClient.get().initialize(this);
 		initRealm(appRootDir);
 		init();
+		// Start the auth app early so the gate's validate does not pay its cold start.
+		LicenseAuthManager.warmUpAuthApp(this);
 	}
 
 	private File prepareAppRoot() {

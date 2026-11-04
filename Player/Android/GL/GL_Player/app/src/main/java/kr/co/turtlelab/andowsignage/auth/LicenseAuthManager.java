@@ -44,7 +44,12 @@ public final class LicenseAuthManager {
     private static final String RESPONSE_KIND_VALIDATE = "VALIDATE";
 
     private static final long AUTH_CALLBACK_TIMEOUT_MILLIS = 10 * 60 * 1000L;
-    private static final long VALIDATE_CALLBACK_TIMEOUT_MILLIS = 5000L;
+    // Must cover the auth app's cold start (3-7s on low-end boards right after boot) plus
+    // SERVER_VALIDATION_TIMEOUT_MILLIS, with headroom. Worst case measured: 7s + 15s = 22s.
+    private static final long VALIDATE_CALLBACK_TIMEOUT_MILLIS = 30000L;
+    // Budget handed to the auth app for its HTTP call; it applies this as an OkHttp callTimeout
+    // spanning DNS, connect, TLS and the response. 3s aborted mid-flight on a 1.9s-DNS link.
+    private static final int SERVER_VALIDATION_TIMEOUT_MILLIS = 15000;
     private static final int ANDROID_SDK_S = 31;
     private static final int PENDING_INTENT_FLAG_MUTABLE = 0x02000000;
 
@@ -258,7 +263,7 @@ public final class LicenseAuthManager {
             request.put("licenseFilePath", "");
             request.put("enableServerValidation", true);
             request.put("discardLocalLicenseWhenServerInvalid", true);
-            request.put("serverValidationTimeoutMilliseconds", 3000);
+            request.put("serverValidationTimeoutMilliseconds", SERVER_VALIDATION_TIMEOUT_MILLIS);
         } catch (Exception ignored) {
         }
 
@@ -269,6 +274,47 @@ public final class LicenseAuthManager {
                 requestId,
                 request.toString(),
                 callback);
+    }
+
+    /**
+     * Starts the auth app process ahead of the real validate so the first gated request does not
+     * pay the cold-start cost. Sent without a callback PendingIntent; the receiver drops the
+     * response when the callback is null, so this has no side effect beyond warming the process.
+     */
+    public static void warmUpAuthApp(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        if (!isAuthAppInstalled(appContext) || !canHandleBroadcast(appContext, ACTION_VALIDATE_BACKGROUND)) {
+            return;
+        }
+
+        JSONObject request = new JSONObject();
+        try {
+            request.put("requestId", UUID.randomUUID().toString());
+            request.put("apiBaseUrl", API_BASE_URL);
+            request.put("productId", PRODUCT_ID);
+            request.put("deviceFingerprint", "");
+            request.put("deviceId", "");
+            request.put("licenseToken", "");
+            request.put("licenseFilePath", "");
+            request.put("enableServerValidation", false);
+            request.put("discardLocalLicenseWhenServerInvalid", false);
+            request.put("serverValidationTimeoutMilliseconds", 0);
+        } catch (Exception ignored) {
+        }
+
+        Intent requestIntent = new Intent(ACTION_VALIDATE_BACKGROUND)
+                .setClassName(AUTH_APP_PACKAGE, VALIDATE_RECEIVER_CLASS)
+                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                .putExtra(EXTRA_REQUEST_JSON, request.toString());
+
+        try {
+            appContext.sendBroadcast(requestIntent);
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Auth app warm-up skipped: " + safeThrowableMessage(throwable));
+        }
     }
 
     private static String resolveStoredDeviceId(String authKey) {
@@ -514,9 +560,11 @@ public final class LicenseAuthManager {
             }
         }, VALIDATE_CALLBACK_TIMEOUT_MILLIS);
 
+        // Deliberately NOT FLAG_RECEIVER_FOREGROUND: that queue gives the receiver only 10s
+        // before an ANR, which a cold start plus the server call cannot fit. The background
+        // queue allows 60s. Playback no longer waits on this, so the slower dispatch is fine.
         Intent requestIntent = new Intent(action)
                 .setClassName(AUTH_APP_PACKAGE, VALIDATE_RECEIVER_CLASS)
-                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 .putExtra(EXTRA_REQUEST_JSON, requestJson)
                 .putExtra(EXTRA_CALLBACK_INTENT, pendingIntent);
@@ -722,7 +770,7 @@ public final class LicenseAuthManager {
         return throwable.getMessage().trim();
     }
 
-    private static boolean isTransientValidationFailure(ValidationResult result) {
+    public static boolean isTransientValidationFailure(ValidationResult result) {
         if (result == null || result.isValid()) {
             return false;
         }

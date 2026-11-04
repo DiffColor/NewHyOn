@@ -131,6 +131,13 @@ public class AndoWSignage extends Activity {
 	private boolean licenseValidatedForCurrentRun = false;
 	private static final int LICENSE_VALIDATION_MAX_ATTEMPTS = 12;
 	private static final long LICENSE_VALIDATION_RETRY_DELAY_MILLIS = 5000L;
+	/** Attempts allowed while playback is still gated; keeps the blocked window bounded. */
+	private static final int LICENSE_VALIDATION_MAX_ATTEMPTS_BLOCKING = 4;
+	private static final long LICENSE_REVALIDATION_INTERVAL_MILLIS = 60 * 60 * 1000L;
+	/** True while playback is withheld pending validation (no usable stored marker). */
+	private boolean licenseGateBlocking = false;
+	private android.os.Handler licenseRevalidationHandler;
+	private Runnable licenseRevalidationTask;
 	
 	public PlayerDataModel playerData = new PlayerDataModel();
 	List<PageDataModel> pageDataList = new ArrayList<PageDataModel>();
@@ -591,6 +598,19 @@ public class AndoWSignage extends Activity {
 			return;
 		}
 		licenseValidationInProgress = true;
+
+		// A device that already holds a valid marker plays immediately and validates in the
+		// background. Blocking here made boot depend on the auth app answering within seconds,
+		// which it cannot do from a cold start under boot load.
+		if (hasUsableStoredAuthMarker()) {
+			licenseGateBlocking = false;
+			licenseHubAuthBlocked = false;
+			startPlaybackAfterLicenseValidated();
+			runLicenseHubValidationAttempt(1);
+			return;
+		}
+
+		licenseGateBlocking = true;
 		licenseHubAuthBlocked = true;
 		AndoWSignageApp.isRunning = false;
 		AndoWSignageApp.markStoppedState();
@@ -602,6 +622,12 @@ public class AndoWSignage extends Activity {
 		runLicenseHubValidationAttempt(1);
 	}
 
+	private boolean hasUsableStoredAuthMarker() {
+		return isStoredOfflineMarkerForCurrentDevice(
+				PlayerDataProvider.getPlayerAuthKey(),
+				PlayerDataProvider.getPlayerAuthFingerprint());
+	}
+
 	private void runLicenseHubValidationAttempt(final int attempt) {
 		LicenseAuthManager.validate(this, new LicenseAuthManager.ValidationCallback() {
 			@Override
@@ -611,14 +637,24 @@ public class AndoWSignage extends Activity {
 					public void run() {
 						if (result.isValid()) {
 							if (syncValidatedAuthData(result)) {
+								acceptLicenseAndPlay();
+								return;
+							}
+							// Nothing usable came back with the "valid" verdict. While already
+							// playing, keep playing and let the next cycle settle it.
+							if (!licenseGateBlocking) {
 								licenseValidationInProgress = false;
-								licenseValidatedForCurrentRun = true;
-								licenseHubAuthBlocked = false;
-								syncLicenseHubAuthToRemotePlayer();
-								startPlaybackAfterLicenseValidated();
+								scheduleLicenseRevalidation();
 								return;
 							}
 							openAuthAppForCallback();
+							return;
+						}
+						// A server that actually looked at the license is the only reason to
+						// stop playback and wipe local auth.
+						if (isServerRejectedLicense(result)) {
+							stopPlaybackForLicenseRevocation();
+							cleanupAndOpenAuthApp(result);
 							return;
 						}
 						if (shouldRetryLicenseHubValidation(result, attempt)) {
@@ -630,16 +666,15 @@ public class AndoWSignage extends Activity {
 							}, LICENSE_VALIDATION_RETRY_DELAY_MILLIS);
 							return;
 						}
-						if (isServerRejectedLicense(result)) {
-							cleanupAndOpenAuthApp(result);
+						if (tryUseStoredOfflineMarker(result)) {
+							acceptLicenseAndPlay();
 							return;
 						}
-						if (tryUseStoredOfflineMarker(result)) {
+						if (!licenseGateBlocking) {
+							// Already playing on a stored marker: a transport-level failure is
+							// not a licence verdict, so keep playing and retry on the next cycle.
 							licenseValidationInProgress = false;
-							licenseValidatedForCurrentRun = true;
-							licenseHubAuthBlocked = false;
-							syncLicenseHubAuthToRemotePlayer();
-							startPlaybackAfterLicenseValidated();
+							scheduleLicenseRevalidation();
 							return;
 						}
 						if (isAuthAppResponseTimeout(result)) {
@@ -653,54 +688,90 @@ public class AndoWSignage extends Activity {
 		});
 	}
 
+	private void acceptLicenseAndPlay() {
+		boolean wasBlocking = licenseGateBlocking;
+		licenseValidationInProgress = false;
+		licenseValidatedForCurrentRun = true;
+		licenseHubAuthBlocked = false;
+		licenseGateBlocking = false;
+		syncLicenseHubAuthToRemotePlayer();
+		if (wasBlocking) {
+			startPlaybackAfterLicenseValidated();
+		}
+		scheduleLicenseRevalidation();
+	}
+
+	/**
+	 * Tears playback down before handing over to the auth app. {@code openAuthAppForCallback()}
+	 * only stops the background services, so without this the content timers and video views keep
+	 * running behind the auth UI once playback has already started.
+	 */
+	private void stopPlaybackForLicenseRevocation() {
+		cancelLicenseRevalidation();
+		licenseGateBlocking = true;
+		licenseHubAuthBlocked = true;
+		licenseValidatedForCurrentRun = false;
+		AndoWSignageApp.isRunning = false;
+		AndoWSignageApp.markStoppedState();
+		disableWatchDog();
+		stopWatchdogPing();
+		stopTimerAndElements();
+		showAuthPendingSpinner();
+	}
+
+	private void scheduleLicenseRevalidation() {
+		cancelLicenseRevalidation();
+		if (licenseRevalidationHandler == null) {
+			licenseRevalidationHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+		}
+		licenseRevalidationTask = new Runnable() {
+			@Override
+			public void run() {
+				licenseRevalidationTask = null;
+				if (isFinishing() || licenseHubAuthBlocked) {
+					return;
+				}
+				if (licenseValidationInProgress) {
+					scheduleLicenseRevalidation();
+					return;
+				}
+				licenseValidationInProgress = true;
+				licenseGateBlocking = false;
+				runLicenseHubValidationAttempt(1);
+			}
+		};
+		licenseRevalidationHandler.postDelayed(licenseRevalidationTask, LICENSE_REVALIDATION_INTERVAL_MILLIS);
+	}
+
+	private void cancelLicenseRevalidation() {
+		if (licenseRevalidationHandler != null && licenseRevalidationTask != null) {
+			licenseRevalidationHandler.removeCallbacks(licenseRevalidationTask);
+		}
+		licenseRevalidationTask = null;
+	}
+
+	/**
+	 * Only a verdict the server actually produced counts as a rejection. Matching free-text
+	 * reasons used to classify transport errors (and even request-shape errors such as
+	 * {@code invalid_product_id}) as rejections, which wiped the local auth data.
+	 */
 	private boolean isServerRejectedLicense(LicenseAuthManager.ValidationResult result) {
 		return result != null
 				&& !result.isValid()
-				&& (result.isServerChecked()
-				|| result.isLocalLicenseDiscarded()
-				|| hasInvalidLicenseSignal(result.getServerStatus())
-				|| hasInvalidLicenseSignal(result.getReason()));
-	}
-
-	private boolean hasInvalidLicenseSignal(String value) {
-		if (TextUtils.isEmpty(value)) {
-			return false;
-		}
-		String normalized = value.trim().toLowerCase(java.util.Locale.ROOT);
-		return normalized.contains("invalid")
-				|| normalized.contains("inactive")
-				|| normalized.contains("deactivate")
-				|| normalized.contains("expired")
-				|| normalized.contains("revok")
-				|| normalized.contains("delete")
-				|| normalized.contains("remove")
-				|| normalized.contains("not_found")
-				|| normalized.contains("not found")
-				|| normalized.contains("무효")
-				|| normalized.contains("유효하지")
-				|| normalized.contains("비활성")
-				|| normalized.contains("만료")
-				|| normalized.contains("폐기")
-				|| normalized.contains("삭제")
-				|| normalized.contains("제거");
+				&& (result.isServerChecked() || result.isLocalLicenseDiscarded());
 	}
 
 	private boolean shouldRetryLicenseHubValidation(LicenseAuthManager.ValidationResult result, int attempt) {
-		if (attempt >= LICENSE_VALIDATION_MAX_ATTEMPTS || result == null || result.isValid()) {
+		int maxAttempts = licenseGateBlocking
+				? LICENSE_VALIDATION_MAX_ATTEMPTS_BLOCKING
+				: LICENSE_VALIDATION_MAX_ATTEMPTS;
+		if (attempt >= maxAttempts || result == null || result.isValid()) {
 			return false;
 		}
-		if (result.isLocalLicenseDiscarded() || !TextUtils.isEmpty(result.getServerStatus())) {
+		if (result.isLocalLicenseDiscarded() || result.isServerChecked()) {
 			return false;
 		}
-
-		String reason = result.getReason();
-		if (TextUtils.isEmpty(reason)) {
-			return false;
-		}
-		reason = reason.trim();
-		return "인증 앱 응답 시간 초과".equals(reason)
-				|| "콜백 리시버 등록 실패".equals(reason)
-				|| reason.startsWith("인증 앱 요청 실패:");
+		return LicenseAuthManager.isTransientValidationFailure(result);
 	}
 
 	private boolean isAuthAppResponseTimeout(LicenseAuthManager.ValidationResult result) {
@@ -739,13 +810,13 @@ public class AndoWSignage extends Activity {
 	}
 
 	private boolean tryUseStoredOfflineMarker(LicenseAuthManager.ValidationResult result) {
+		// usedOfflineFallback is only ever set by the auth app's response, so requiring it made
+		// this path unreachable for the failures the player synthesises itself - which are
+		// exactly the ones raised when the auth app cannot answer.
 		if (result == null
 				|| result.isValid()
 				|| result.isServerChecked()
-				|| result.isLocalLicenseDiscarded()
-				|| hasInvalidLicenseSignal(result.getServerStatus())
-				|| hasInvalidLicenseSignal(result.getReason())
-				|| !result.isUsedOfflineFallback()) {
+				|| result.isLocalLicenseDiscarded()) {
 			return false;
 		}
 
@@ -888,13 +959,16 @@ public class AndoWSignage extends Activity {
 				manualStopRequested = false;
 				licenseValidatedForCurrentRun = true;
 				licenseHubAuthBlocked = false;
+				licenseGateBlocking = false;
 				bringPlayerActivityToFront();
 				startPlaybackAfterLicenseValidated();
+				scheduleLicenseRevalidation();
 			}
 		});
 	}
 
 	private void closeAfterAuthFailure(String message) {
+		cancelLicenseRevalidation();
 		licenseHubAuthBlocked = true;
 		manualStopRequested = true;
 		stopAuthPendingSpinner();
@@ -1276,6 +1350,7 @@ public class AndoWSignage extends Activity {
 		
 	@Override
 	protected void onDestroy() {
+		cancelLicenseRevalidation();
 		stopWatchdogPing();
 		super.onDestroy();
 	}
@@ -3218,6 +3293,27 @@ public class AndoWSignage extends Activity {
 		}
 	}
 
+	private static final long POP_PAGE_RECOVERY_DELAY_MS = 3000L;
+	private boolean popPageRecoveryPending = false;
+	private final Runnable popPageRecoveryRunnable = new Runnable() {
+		@Override
+		public void run() {
+			popPageRecoveryPending = false;
+			if (isFinishing() || manualStopRequested || licenseHubAuthBlocked || AndoWSignageApp.isSlept) {
+				return;
+			}
+			popPage();
+		}
+	};
+
+	private void schedulePopPageRecovery() {
+		if (popPageRecoveryPending) {
+			return;
+		}
+		popPageRecoveryPending = true;
+		mPostRunHandler.postDelayed(popPageRecoveryRunnable, POP_PAGE_RECOVERY_DELAY_MS);
+	}
+
 	void popPage() {
 
 		try {
@@ -3269,6 +3365,9 @@ public class AndoWSignage extends Activity {
 			requestRuntimeActivation(nextRuntime, target.pageIndex + 1);
 		} catch(Exception e) {
 			e.printStackTrace();
+			// The page loop only re-arms itself on the success path, so an exception here would
+			// stop playback for good. Reached only when popPage() aborted.
+			schedulePopPageRecovery();
 		}
 	}
 
