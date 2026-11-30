@@ -42,6 +42,7 @@ public final class LicenseAuthManager {
 
     private static final String RESPONSE_KIND_AUTHENTICATE = "AUTHENTICATE";
     private static final String RESPONSE_KIND_VALIDATE = "VALIDATE";
+    private static final String DEVICE_MISMATCH_STATUS = "device_mismatch";
 
     private static final long AUTH_CALLBACK_TIMEOUT_MILLIS = 10 * 60 * 1000L;
     // Must cover the auth app's cold start (3-7s on low-end boards right after boot) plus
@@ -768,6 +769,16 @@ public final class LicenseAuthManager {
             return "unknown";
         }
         return throwable.getMessage().trim();
+    }
+
+    /**
+     * The auth app regenerated this device's fingerprint and it differs from the stored one
+     * (e.g. a player DB copied from another device). Never fall back to the stored marker.
+     */
+    public static boolean isDeviceMismatch(ValidationResult result) {
+        return result != null
+                && !result.isValid()
+                && DEVICE_MISMATCH_STATUS.equalsIgnoreCase(safeString(result.getServerStatus()));
     }
 
     public static boolean isTransientValidationFailure(ValidationResult result) {

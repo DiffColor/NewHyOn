@@ -626,6 +626,15 @@ public class AndoWSignage extends Activity {
 							openAuthAppForCallback();
 							return;
 						}
+						// The auth app found this is not the device the stored auth belongs to
+						// (e.g. a DB copied from another player). Only local auth is cleared: the
+						// remote record shares this player's name and belongs to the original device.
+						if (LicenseAuthManager.isDeviceMismatch(result)) {
+							stopPlaybackForLicenseRevocation();
+							LegacyAuthCleanup.clearLocal();
+							openAuthAppForCallback();
+							return;
+						}
 						// A server that actually looked at the license is the only reason to
 						// stop playback and wipe local auth.
 						if (isServerRejectedLicense(result)) {
