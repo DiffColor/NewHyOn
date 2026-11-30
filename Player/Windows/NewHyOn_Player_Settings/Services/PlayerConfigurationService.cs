@@ -263,6 +263,21 @@ public sealed class PlayerConfigurationService
             },
             cancellationToken).ConfigureAwait(true);
 
+        if ((authResult.Status == AuthCompletionStatus.OfflineVerified ||
+             authResult.Status == AuthCompletionStatus.OnlineVerified) &&
+            IsOtherDeviceFingerprint(authResult.DeviceFingerprint))
+        {
+            (string mismatchStatusText, bool mismatchLicensed, bool mismatchInputEnabled) = EvaluateAuthState();
+            return new AuthResult
+            {
+                Success = false,
+                StatusText = mismatchStatusText,
+                IsLicensed = mismatchLicensed,
+                DisablePasswordInput = !mismatchInputEnabled,
+                Message = "인증한 기기 식별키가 현재 기기와 일치하지 않습니다. 이 기기의 식별키로 다시 인증해 주세요."
+            };
+        }
+
         if (authResult.Status == AuthCompletionStatus.OfflineVerified &&
             PersistOfflineVerifiedAuthToPlayerInfo(authResult))
         {
@@ -274,6 +289,12 @@ public sealed class PlayerConfigurationService
                 DisablePasswordInput = true,
                 Message = "오프라인 인증이 완료되었습니다."
             };
+        }
+
+        if (authResult.Status == AuthCompletionStatus.OnlineVerified)
+        {
+            // 이 기기에서 방금 인증했으므로 저장 지문을 이 기기 지문으로 갱신해야 지문 비교를 통과한다.
+            PersistAuthenticatedFingerprint(authResult.DeviceFingerprint);
         }
 
         (string statusText, bool isLicensed, bool authInputEnabled) = EvaluateAuthState();
@@ -712,6 +733,27 @@ public sealed class PlayerConfigurationService
         }
 
         return true;
+    }
+
+    // 현재 지문 생성 성공 시 인증 결과 지문과 비교한다. 생성 실패 시에는 인증 결과 지문을 그대로 사용한다.
+    private static bool IsOtherDeviceFingerprint(string deviceFingerprint)
+    {
+        string fingerprint = Normalize(deviceFingerprint);
+        return !string.IsNullOrWhiteSpace(fingerprint) &&
+            !LicenseHubDeviceFingerprint.TryResolveForValidation(fingerprint, out _);
+    }
+
+    private void PersistAuthenticatedFingerprint(string deviceFingerprint)
+    {
+        string fingerprint = Normalize(deviceFingerprint);
+        if (string.IsNullOrWhiteSpace(fingerprint) ||
+            string.Equals(playerInfoManager.PlayerInfo.PIF_MacAddress ?? string.Empty, fingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        playerInfoManager.PlayerInfo.PIF_MacAddress = fingerprint;
+        playerInfoManager.SaveData();
     }
 
     private bool CanUseStoredOfflineMarker(ValidationResult validation)

@@ -338,7 +338,9 @@ namespace NewHyOn.Shared.Auth
             }
 
             string normalizedStoredFingerprint = (storedFingerprint ?? string.Empty).Trim();
-            return !string.IsNullOrWhiteSpace(normalizedStoredFingerprint);
+            string fingerprint;
+            return !string.IsNullOrWhiteSpace(normalizedStoredFingerprint) &&
+                LicenseHubDeviceFingerprint.TryResolveForValidation(normalizedStoredFingerprint, out fingerprint);
         }
     }
 
@@ -357,7 +359,20 @@ namespace NewHyOn.Shared.Auth
 
         public static ValidationResult ValidateForStoredFingerprint(LicenseHubLocalLicenseFile license, string storedFingerprint)
         {
-            string validationFingerprint = ResolveValidationFingerprint(license, storedFingerprint);
+            string validationFingerprint;
+            if (!LicenseHubDeviceFingerprint.TryResolveForValidation(
+                ResolveStoredFingerprint(license, storedFingerprint),
+                out validationFingerprint))
+            {
+                return new ValidationResult
+                {
+                    IsValid = false,
+                    Reason = "저장된 기기 식별키와 현재 기기가 일치하지 않습니다. 이 기기에서 다시 인증해 주세요.",
+                    ServerChecked = false,
+                    UsedOfflineFallback = false
+                };
+            }
+
             return ValidateUsingCore(
                 license,
                 validationFingerprint,
@@ -387,7 +402,7 @@ namespace NewHyOn.Shared.Auth
             return ValidateForCurrentDevice(license).IsValid;
         }
 
-        private static string ResolveValidationFingerprint(LicenseHubLocalLicenseFile license, string storedFingerprint)
+        private static string ResolveStoredFingerprint(LicenseHubLocalLicenseFile license, string storedFingerprint)
         {
             string normalizedStoredFingerprint = (storedFingerprint ?? string.Empty).Trim();
             if (!string.IsNullOrWhiteSpace(normalizedStoredFingerprint))
@@ -395,7 +410,7 @@ namespace NewHyOn.Shared.Auth
                 return normalizedStoredFingerprint;
             }
 
-            return license == null ? string.Empty : license.DeviceFingerprint ?? string.Empty;
+            return license == null ? string.Empty : (license.DeviceFingerprint ?? string.Empty).Trim();
         }
 
         private static ValidationResult ValidateUsingCore(
@@ -406,6 +421,18 @@ namespace NewHyOn.Shared.Auth
             bool enableServerValidation)
         {
             string currentFingerprint = (expectedFingerprint ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(currentFingerprint))
+            {
+                // Core는 지문이 비면 라이선스 파일의 지문으로 대체하므로, 여기서 먼저 차단한다.
+                return new ValidationResult
+                {
+                    IsValid = false,
+                    Reason = "기기 식별키를 확인할 수 없습니다.",
+                    ServerChecked = false,
+                    UsedOfflineFallback = false
+                };
+            }
+
             return DeviceAuthClient.ValidateAsync(
                 new ValidateOptions
                 {
@@ -442,6 +469,50 @@ namespace NewHyOn.Shared.Auth
             "", "0", "00", "000", "0000", "00000000", "unknown", "none", "default", "n/a",
             "android", "alps", "generic", "goldfish", "default string"
         };
+
+        private static readonly object CurrentLock = new object();
+        private static string currentFingerprint = string.Empty;
+
+        // 현재 기기 지문(생성 실패 시 빈 값). WMI 조회 비용 때문에 성공한 값만 프로세스 단위로 캐시한다.
+        public static string Current
+        {
+            get
+            {
+                lock (CurrentLock)
+                {
+                    if (string.IsNullOrWhiteSpace(currentFingerprint))
+                    {
+                        try
+                        {
+                            currentFingerprint = Generate().Fingerprint ?? string.Empty;
+                        }
+                        catch
+                        {
+                            currentFingerprint = string.Empty;
+                        }
+                    }
+
+                    return currentFingerprint;
+                }
+            }
+        }
+
+        // 현재 지문 생성 성공: 저장 지문과 비교해서 다르면 false, 같거나 저장 지문이 없으면 현재 지문을 사용한다.
+        // 현재 지문 생성 실패: 저장 지문을 사용한다.
+        public static bool TryResolveForValidation(string storedFingerprint, out string fingerprint)
+        {
+            string normalizedStoredFingerprint = (storedFingerprint ?? string.Empty).Trim();
+            string current = Current;
+            if (string.IsNullOrWhiteSpace(current))
+            {
+                fingerprint = normalizedStoredFingerprint;
+                return true;
+            }
+
+            fingerprint = current;
+            return string.IsNullOrWhiteSpace(normalizedStoredFingerprint) ||
+                string.Equals(normalizedStoredFingerprint, current, StringComparison.OrdinalIgnoreCase);
+        }
 
         public static LicenseHubDeviceFingerprintInfo Generate()
         {
