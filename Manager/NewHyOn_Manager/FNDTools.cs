@@ -130,6 +130,25 @@ namespace AndoW_Manager
         {
             return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "rustdesk.exe");
         }
+
+        // RustDesk ID는 공백 없는 ASCII 숫자만 허용한다.
+        public static string NormalizeRustDeskId(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+
+            var sb = new System.Text.StringBuilder(value.Length);
+            foreach (char c in value)
+            {
+                if (c >= '0' && c <= '9')
+                {
+                    sb.Append(c);
+                }
+            }
+            return sb.ToString();
+        }
         #endregion
 
 

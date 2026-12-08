@@ -146,7 +146,7 @@ namespace AndoW_Manager
             }
 
             string ipAddress = (this.g_PlayerInfoClass.PIF_IPAddress ?? string.Empty).Trim();
-            string rustDeskId = (this.g_PlayerInfoClass.PIF_RemoteID ?? string.Empty).Trim().Replace(" ", "");
+            string rustDeskId = FNDTools.NormalizeRustDeskId(this.g_PlayerInfoClass.PIF_RemoteID);
 
             string target = string.IsNullOrWhiteSpace(rustDeskId) ? ipAddress : rustDeskId;
 

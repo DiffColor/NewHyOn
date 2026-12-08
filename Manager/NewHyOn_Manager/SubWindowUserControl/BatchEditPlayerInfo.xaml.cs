@@ -42,6 +42,23 @@ namespace AndoW_Manager
             this.MouseLeave += new MouseEventHandler(PageListElement_MouseLeave);
 
             DeletePlayer.MouseLeftButtonUp += DeletePlayer_MouseLeftButtonUp;
+            RemoteIdText.TextChanged += RemoteIdText_TextChanged;
+        }
+
+        // 입력/붙여넣기 모두 숫자 이외 문자는 즉시 제거한다.
+        void RemoteIdText_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            string current = RemoteIdText.Text ?? string.Empty;
+            string digits = FNDTools.NormalizeRustDeskId(current);
+            if (digits == current)
+            {
+                return;
+            }
+
+            int caret = RemoteIdText.CaretIndex;
+            int removedBeforeCaret = caret - FNDTools.NormalizeRustDeskId(current.Substring(0, Math.Min(caret, current.Length))).Length;
+            RemoteIdText.Text = digits;
+            RemoteIdText.CaretIndex = Math.Max(0, Math.Min(digits.Length, caret - removedBeforeCaret));
         }
 
         public void InitComboBoxes()
@@ -119,7 +136,7 @@ namespace AndoW_Manager
         {
              this.g_PlayerInfoClass.PIF_PlayerName = PlayerNameText.Text.Trim();
              this.g_PlayerInfoClass.PIF_IPAddress = IpAddressText.Text.Trim();
-             this.g_PlayerInfoClass.PIF_RemoteID = (RemoteIdText.Text ?? string.Empty).Trim().Replace(" ", "");
+             this.g_PlayerInfoClass.PIF_RemoteID = FNDTools.NormalizeRustDeskId(RemoteIdText.Text);
 
              if (PageListCombo.SelectedItem != null)
              {
