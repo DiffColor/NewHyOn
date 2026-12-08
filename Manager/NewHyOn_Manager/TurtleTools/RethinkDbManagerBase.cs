@@ -100,6 +100,18 @@ namespace AndoW_Manager
             RethinkDbContext.Run(insert);
         }
 
+        // 문서 전체를 덮어쓰지 않고 지정한 필드만 갱신한다.
+        protected void UpdateFields(object id, Newtonsoft.Json.Linq.JObject fields)
+        {
+            if (id == null || fields == null || fields.HasValues == false)
+            {
+                return;
+            }
+
+            var table = RethinkDbContext.Table(_databaseName, _tableName);
+            RethinkDbContext.Run(table.Get(id).Update(fields));
+        }
+
         protected void InsertMany(IEnumerable<T> documents)
         {
             var list = documents?.ToList();

@@ -184,11 +184,19 @@ namespace AndoW_Manager
             g_PlayerInfoClassList = SortPlayers(g_PlayerInfoClassList);
         }
 
-        public void UpdatePlayerInfoList(List<PlayerInfoClass> paramList)
+        // baseline: 편집 창을 열 때의 스냅샷. 이 값과 달라진 필드만 DB에 기록한다.
+        public void UpdatePlayerInfoList(List<PlayerInfoClass> paramList, IEnumerable<PlayerInfoClass> baseline = null)
         {
             if (paramList == null)
             {
                 return;
+            }
+
+            var baselineById = new Dictionary<string, PlayerInfoClass>(StringComparer.CurrentCultureIgnoreCase);
+            foreach (PlayerInfoClass item in (baseline ?? Enumerable.Empty<PlayerInfoClass>())
+                .Where(x => x != null && string.IsNullOrWhiteSpace(x.PIF_GUID) == false))
+            {
+                baselineById[item.PIF_GUID] = item;
             }
 
             int order = 1;
@@ -243,14 +251,17 @@ namespace AndoW_Manager
                 int index = g_PlayerInfoClassList.FindIndex(x => x.PIF_GUID == tmpCls.PIF_GUID);
                 if (index >= 0)
                 {
+                    PlayerInfoClass original = baselineById.TryGetValue(tmpCls.PIF_GUID, out PlayerInfoClass snapshot)
+                        ? snapshot
+                        : g_PlayerInfoClassList[index];
                     g_PlayerInfoClassList[index] = tmpCls;
+                    SavePlayerChanges(original, tmpCls);
                 }
                 else
                 {
                     g_PlayerInfoClassList.Add(tmpCls);
+                    SavePlayer(tmpCls);
                 }
-
-                SavePlayer(tmpCls);
             }
 
             g_PlayerInfoClassList = SortPlayers(g_PlayerInfoClassList);
@@ -557,6 +568,36 @@ namespace AndoW_Manager
 
             Upsert(player);
             EnsureWeeklyScheduleForPlayer(player);
+        }
+
+        // 편집에서 바뀐 필드만 부분 갱신한다.
+        // 플레이어가 그 사이 기록한 값(IP, MAC, 현재 재생목록 등)을 옛 값으로 덮어쓰지 않기 위함.
+        private void SavePlayerChanges(PlayerInfoClass original, PlayerInfoClass updated)
+        {
+            if (original == null)
+            {
+                SavePlayer(updated);
+                return;
+            }
+
+            JObject before = JObject.FromObject(original);
+            JObject after = JObject.FromObject(updated);
+            JObject changed = new JObject();
+            foreach (JProperty prop in after.Properties())
+            {
+                if (prop.Name == "id")
+                {
+                    continue;
+                }
+
+                if (JToken.DeepEquals(before[prop.Name], prop.Value) == false)
+                {
+                    changed[prop.Name] = prop.Value;
+                }
+            }
+
+            UpdateFields(updated.PIF_GUID, changed);
+            EnsureWeeklyScheduleForPlayer(updated);
         }
 
         private static void EnsureWeeklyScheduleTable()

@@ -129,7 +129,7 @@ namespace AndoW_Manager
 
                 try
                 {
-                    DataShop.Instance.g_PlayerInfoManager.UpdatePlayerInfoList(pinfos);
+                    DataShop.Instance.g_PlayerInfoManager.UpdatePlayerInfoList(pinfos, g_PlayerInfoClassList);
                 }
                 catch (InvalidOperationException ex)
                 {
