@@ -826,6 +826,9 @@ namespace AndoW_Manager
         private void CompletePlayerInfoListRefresh()
         {
             RefreshPlayerElementLookup();
+            // 카드가 새로 생성되면 기본값(OFF)으로 시작한다.
+            // 모니터는 페이로드가 바뀔 때만 이벤트를 올리므로, 캐시된 최신 상태를 즉시 재적용한다.
+            ApplyHeartbeatStates(_heartbeatMonitor.GetCurrentStatesSnapshot());
 
             Is_ComboBoxInit = false;
             UpdateSelectionVisuals();
