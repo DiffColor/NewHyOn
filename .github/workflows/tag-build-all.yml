@@ -108,6 +108,7 @@ jobs:
           name: manager-windows-${{ github.ref_name }}
           path: release-assets/manager-windows-${{ github.ref_name }}.zip
           if-no-files-found: error
+          retention-days: 1
 
       - name: Upload Manager release asset artifact
         uses: actions/upload-artifact@v4
@@ -115,6 +116,7 @@ jobs:
           name: release-asset-manager-${{ github.ref_name }}
           path: release-assets/manager-windows-${{ github.ref_name }}.zip
           if-no-files-found: error
+          retention-days: 1
 
   build-player-windows:
     runs-on: windows-latest
@@ -216,6 +218,7 @@ jobs:
           name: player-windows-${{ github.ref_name }}
           path: release-assets/player-windows-${{ github.ref_name }}.zip
           if-no-files-found: error
+          retention-days: 1
 
       - name: Upload Player Windows release asset artifact
         uses: actions/upload-artifact@v4
@@ -223,6 +226,7 @@ jobs:
           name: release-asset-player-windows-${{ github.ref_name }}
           path: release-assets/player-windows-${{ github.ref_name }}.zip
           if-no-files-found: error
+          retention-days: 1
 
   build-player-android:
     runs-on: ubuntu-latest
@@ -288,6 +292,7 @@ jobs:
             release-assets/player-android-${{ github.ref_name }}-*.apk
             release-assets/player-ntpsettings-android-${{ github.ref_name }}.apk
           if-no-files-found: warn
+          retention-days: 1
 
       - name: Upload Player Android release asset artifact
         uses: actions/upload-artifact@v4
@@ -297,6 +302,7 @@ jobs:
             release-assets/player-android-${{ github.ref_name }}-*.apk
             release-assets/player-ntpsettings-android-${{ github.ref_name }}.apk
           if-no-files-found: error
+          retention-days: 1
 
   build-player-notifier-android:
     runs-on: ubuntu-latest
@@ -347,6 +353,7 @@ jobs:
           name: player-notifier-android-${{ github.ref_name }}
           path: release-assets/player-notifier-android-${{ github.ref_name }}-*.apk
           if-no-files-found: warn
+          retention-days: 1
 
       - name: Upload Notifier Android release asset artifact
         uses: actions/upload-artifact@v4
@@ -354,6 +361,7 @@ jobs:
           name: release-asset-player-notifier-android-${{ github.ref_name }}
           path: release-assets/player-notifier-android-${{ github.ref_name }}-*.apk
           if-no-files-found: error
+          retention-days: 1
 
   build-player-usbinstaller-android:
     runs-on: ubuntu-latest
@@ -404,6 +412,7 @@ jobs:
           name: player-usbinstaller-android-${{ github.ref_name }}
           path: release-assets/player-usbinstaller-android-${{ github.ref_name }}-*.apk
           if-no-files-found: warn
+          retention-days: 1
 
       - name: Upload USBInstaller Android release asset artifact
         uses: actions/upload-artifact@v4
@@ -411,6 +420,7 @@ jobs:
           name: release-asset-player-usbinstaller-android-${{ github.ref_name }}
           path: release-assets/player-usbinstaller-android-${{ github.ref_name }}-*.apk
           if-no-files-found: error
+          retention-days: 1
 
   build-player-quber4k-android:
     runs-on: ubuntu-latest
@@ -477,6 +487,7 @@ jobs:
           name: ${{ matrix.artifact_id }}-${{ github.ref_name }}
           path: release-assets/${{ matrix.output_id }}-${{ github.ref_name }}-*.apk
           if-no-files-found: warn
+          retention-days: 1
 
       - name: Upload ${{ matrix.display_name }} release asset artifact
         uses: actions/upload-artifact@v4
@@ -484,6 +495,7 @@ jobs:
           name: release-asset-${{ matrix.artifact_id }}-${{ github.ref_name }}
           path: release-assets/${{ matrix.output_id }}-${{ github.ref_name }}-*.apk
           if-no-files-found: error
+          retention-days: 1
 
   build-player-launcher-android:
     runs-on: ubuntu-latest
@@ -534,6 +546,7 @@ jobs:
           name: player-launcher-android-${{ github.ref_name }}
           path: release-assets/player-launcher-android-${{ github.ref_name }}.apk
           if-no-files-found: warn
+          retention-days: 1
 
       - name: Upload TurtleLauncher Android release asset artifact
         uses: actions/upload-artifact@v4
@@ -541,6 +554,7 @@ jobs:
           name: release-asset-player-launcher-android-${{ github.ref_name }}
           path: release-assets/player-launcher-android-${{ github.ref_name }}.apk
           if-no-files-found: error
+          retention-days: 1
 
   build-player-watchdog-android:
     runs-on: ubuntu-latest
@@ -591,6 +605,7 @@ jobs:
           name: player-watchdog-android-${{ github.ref_name }}
           path: release-assets/player-watchdog-android-${{ github.ref_name }}.apk
           if-no-files-found: warn
+          retention-days: 1
 
       - name: Upload WatchDog Android release asset artifact
         uses: actions/upload-artifact@v4
@@ -598,6 +613,7 @@ jobs:
           name: release-asset-player-watchdog-android-${{ github.ref_name }}
           path: release-assets/player-watchdog-android-${{ github.ref_name }}.apk
           if-no-files-found: error
+          retention-days: 1
 
   publish-release:
     needs:
