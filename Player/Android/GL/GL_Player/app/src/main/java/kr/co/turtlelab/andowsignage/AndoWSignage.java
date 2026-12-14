@@ -193,7 +193,7 @@ public class AndoWSignage extends Activity {
 	private static final long SLOT_PREPARE_FRAME_DELAY_MS = 160L;
 	private static final long LAYOUT_CONTENT_TIMER_INTERVAL_MS = 16L;
 	private static final long POST_SWITCH_TICK_SUPPRESS_MS = 1500L;
-	private static final int PRECREATED_MEDIA_SLOT_COUNT = 4;
+	private static final int PRECREATED_MEDIA_SLOT_COUNT = 6;
 	private static final ExecutorService pageBuildExecutor = Executors.newSingleThreadExecutor(new ThreadFactory() {
 		@Override
 		public Thread newThread(final Runnable task) {
@@ -2143,7 +2143,8 @@ public class AndoWSignage extends Activity {
 		updateLayoutScales(spec.elements, spec.pageData);
 		for (ElementDataModel edm : spec.elements) {
 			ElementBuildSpec elementSpec = buildElementSpec(spec.pageData.getGUID(), edm);
-			if (elementSpec != null) {
+			// Windows/Tizen과 동일하게 Media 요소만 슬롯을 사용한다. (최대 6개)
+			if (elementSpec != null && elementSpec.type == AndoWSignageApp.ELEMENT_TYPE.Media) {
 				spec.elementSpecs.add(elementSpec);
 			}
 		}

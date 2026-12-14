@@ -5477,7 +5477,7 @@ namespace AndoW_Manager
             double elementWidth = unitWidth * 10;
             double elementHeight = unitHeight * 10;
 
-            if (g_DspElmtList.Count > 3)
+            if (g_DspElmtList.Count > 5)
             {
                 MessageTools.ShowMessageBox("더이상 추가 할 수 없습니다.", "확인");
                 return;
