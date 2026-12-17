@@ -469,6 +469,12 @@ namespace AndoW_Manager
 
         public void CopyData(PageInfoClass paramCls)
         {
+            // 자기 자신을 복사하면 아래에서 PIC_Elements를 새 목록으로 바꾸는 순간 원본 요소가 사라진다.
+            if (paramCls == null || ReferenceEquals(this, paramCls))
+            {
+                return;
+            }
+
             this.PIC_PageName = paramCls.PIC_PageName;
             this.PIC_PlaytimeHour = paramCls.PIC_PlaytimeHour;
             this.PIC_PlaytimeMinute = paramCls.PIC_PlaytimeMinute;
