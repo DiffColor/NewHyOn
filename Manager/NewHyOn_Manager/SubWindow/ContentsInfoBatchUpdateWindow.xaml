@@ -48,54 +48,39 @@
                 </StackPanel>
                 <Grid Grid.Row="1">
                     <Rectangle Fill="#FFB5B8CE"/>
-                    <Grid Margin="12,8,15,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <!-- 표출 기간 -->
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="표출 기간" Foreground="Black" VerticalAlignment="Center" FontFamily="Malgun Gothic" FontSize="13.333" FontWeight="Bold" Margin="0,0,12,0"/>
-                        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <DatePicker x:Name="StartDatePicker" Width="120" Height="26" VerticalAlignment="Center" SelectedDateChanged="StartDatePicker_SelectedDateChanged" CalendarOpened="StartDate_CalendarOpened"/>
-                            <TextBlock Text="~" VerticalAlignment="Center" Margin="8,0,8,0" FontFamily="Malgun Gothic" Foreground="Black"/>
-                            <DatePicker x:Name="EndDatePicker" Width="120" Height="26" VerticalAlignment="Center" SelectedDateChanged="EndDatePicker_SelectedDateChanged" CalendarOpened="EndDate_CalendarOpened"/>
-                        </StackPanel>
-                        <Button x:Name="ClearDateBtn" Grid.Row="0" Grid.RowSpan="2" Grid.Column="2" Content="기간 초기화" Width="92" Height="26" VerticalAlignment="Center" Click="ClearDateBtn_Click"/>
-
-                        <!-- 표출 시간대 (하루 중 표출할 시각) -->
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="표출 시간" Foreground="Black" VerticalAlignment="Center" FontFamily="Malgun Gothic" FontSize="13.333" FontWeight="Bold" Margin="0,6,12,0"/>
-                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,6,0,0">
-                            <ComboBox x:Name="StartHourCombo" Width="52" Height="24" VerticalAlignment="Center"/>
-                            <TextBlock Text=":" VerticalAlignment="Center" Margin="4,0,4,0" FontFamily="Malgun Gothic" Foreground="Black"/>
-                            <ComboBox x:Name="StartMinuteCombo" Width="52" Height="24" VerticalAlignment="Center"/>
-                            <TextBlock Text="~" VerticalAlignment="Center" Margin="8,0,8,0" FontFamily="Malgun Gothic" Foreground="Black"/>
-                            <ComboBox x:Name="EndHourCombo" Width="52" Height="24" VerticalAlignment="Center"/>
-                            <TextBlock Text=":" VerticalAlignment="Center" Margin="4,0,4,0" FontFamily="Malgun Gothic" Foreground="Black"/>
-                            <ComboBox x:Name="EndMinuteCombo" Width="52" Height="24" VerticalAlignment="Center"/>
-                            <TextBlock Text="(시:분)" VerticalAlignment="Center" Margin="8,0,0,0" FontFamily="Malgun Gothic" FontSize="11" Foreground="#FF505468"/>
-                        </StackPanel>
-
-                        <Rectangle Grid.Row="2" Grid.ColumnSpan="3" Height="1" Fill="#FF9599B4" VerticalAlignment="Top" Margin="0,8,0,0"/>
-
-                        <!-- 재생시간 (1회 재생 길이) -->
-                        <CheckBox x:Name="PlayTimeChangeCheckBox" Grid.Row="2" Grid.Column="0" Content="재생시간" VerticalAlignment="Center" FontFamily="Malgun Gothic" FontSize="13.333" FontWeight="Bold" Margin="0,16,12,0"/>
-                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,16,0,0">
+                    <StackPanel Margin="12,6,15,6" HorizontalAlignment="Right">
+                        <!-- 표출 기간 + 표출 시간: 한 줄, 우측 정렬 (창이 좁으면 자동 줄바꿈) -->
+                        <WrapPanel HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                                <TextBlock Text="표출 기간" Foreground="Black" VerticalAlignment="Center" FontFamily="Malgun Gothic" FontSize="13.333" FontWeight="Bold" Margin="0,0,8,0"/>
+                                <DatePicker x:Name="StartDatePicker" Width="120" Height="26" VerticalAlignment="Center" SelectedDateChanged="StartDatePicker_SelectedDateChanged" CalendarOpened="StartDate_CalendarOpened"/>
+                                <TextBlock Text="~" VerticalAlignment="Center" Margin="6,0,6,0" FontFamily="Malgun Gothic" Foreground="Black"/>
+                                <DatePicker x:Name="EndDatePicker" Width="120" Height="26" VerticalAlignment="Center" SelectedDateChanged="EndDatePicker_SelectedDateChanged" CalendarOpened="EndDate_CalendarOpened"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="20,2,0,2">
+                                <TextBlock Text="표출 시간" Foreground="Black" VerticalAlignment="Center" FontFamily="Malgun Gothic" FontSize="13.333" FontWeight="Bold" Margin="0,0,8,0"/>
+                                <ComboBox x:Name="StartHourCombo" Width="52" Height="24" VerticalAlignment="Center"/>
+                                <TextBlock Text=":" VerticalAlignment="Center" Margin="3,0,3,0" FontFamily="Malgun Gothic" Foreground="Black"/>
+                                <ComboBox x:Name="StartMinuteCombo" Width="52" Height="24" VerticalAlignment="Center"/>
+                                <TextBlock Text="~" VerticalAlignment="Center" Margin="6,0,6,0" FontFamily="Malgun Gothic" Foreground="Black"/>
+                                <ComboBox x:Name="EndHourCombo" Width="52" Height="24" VerticalAlignment="Center"/>
+                                <TextBlock Text=":" VerticalAlignment="Center" Margin="3,0,3,0" FontFamily="Malgun Gothic" Foreground="Black"/>
+                                <ComboBox x:Name="EndMinuteCombo" Width="52" Height="24" VerticalAlignment="Center"/>
+                                <Button x:Name="ClearDateBtn" Content="초기화" Width="60" Height="24" Margin="8,0,0,0" VerticalAlignment="Center" Click="ClearDateBtn_Click"/>
+                            </StackPanel>
+                        </WrapPanel>
+                        <!-- 재생시간 + 일괄 적용: 우측 정렬 -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+                            <CheckBox x:Name="PlayTimeChangeCheckBox" Content="재생시간" VerticalAlignment="Center" FontFamily="Malgun Gothic" FontSize="13.333" FontWeight="Bold" Margin="0,0,8,0"/>
                             <ComboBox DropDownClosed="MinCombo_DropDownClosed" x:Name="MinCombo" VerticalAlignment="Center" Height="24" Width="52" FontFamily="Malgun Gothic" FontSize="14.667" FontWeight="Bold"/>
                             <TextBlock Text="분" VerticalAlignment="Center" Margin="4,0,8,0" FontFamily="Malgun Gothic" Foreground="Black"/>
                             <ComboBox DropDownOpened="SecCombo_DropDownOpened" x:Name="SecCombo" VerticalAlignment="Center" Height="24" Width="52" FontFamily="Malgun Gothic" FontSize="14.667" FontWeight="Bold"/>
                             <TextBlock Text="초" VerticalAlignment="Center" Margin="4,0,0,0" FontFamily="Malgun Gothic" Foreground="Black"/>
+                            <Button x:Name="ChangeBtn" Style="{DynamicResource ButtonStyle2}" Height="27" Width="92" Margin="16,0,0,0" VerticalAlignment="Center" Click="ChangeBtn_Click">
+                                <TextBlock TextWrapping="Wrap" Text="일괄 적용" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Center" FontFamily="Malgun Gothic" FontWeight="Bold"/>
+                            </Button>
                         </StackPanel>
-                        <Button x:Name="ChangeBtn" Grid.Row="2" Grid.Column="2" Style="{DynamicResource ButtonStyle2}" Height="27" Width="92" VerticalAlignment="Center" Margin="0,16,0,0" Click="ChangeBtn_Click">
-                            <TextBlock TextWrapping="Wrap" Text="일괄 적용" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Center" FontFamily="Malgun Gothic" FontWeight="Bold"/>
-                        </Button>
-                    </Grid>
+                    </StackPanel>
                 </Grid>
                 <Grid Margin="12,4,12,12" Grid.Row="3">
                     <Grid.ColumnDefinitions>
