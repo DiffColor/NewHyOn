@@ -21,7 +21,7 @@ namespace AndoW_Manager
         public string noticeImageName = string.Empty;
 
         public PageInfoClass g_PageInfoClass = new PageInfoClass();
-        int g_Idx = 0;
+        public int g_Idx = 0;
         bool g_IsSelected = false;
 
         public string g_PreviewThumbBase64 = string.Empty;
@@ -148,7 +148,7 @@ namespace AndoW_Manager
 
         void ExitTextBlock_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
-            Page2.Instance.DeletePageInfoOfPageList(g_PageInfoClass);
+            Page2.Instance.DeletePageInfoOfPageList(g_PageInfoClass, g_Idx);
         }
 
         void ExitTextBlock_MouseLeave(object sender, MouseEventArgs e)
@@ -181,7 +181,7 @@ namespace AndoW_Manager
 
         void PageListElement_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            Page2.Instance.SelectPageInfoOfPageList(g_PageInfoClass);    
+            Page2.Instance.SelectPageInfoOfPageList(g_PageInfoClass, g_Idx);    
         }
 
         private void PageInfoElement_MouseEnter(object sender, MouseEventArgs e)

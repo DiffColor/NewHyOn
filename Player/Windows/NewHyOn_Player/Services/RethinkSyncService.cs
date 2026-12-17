@@ -864,6 +864,8 @@ namespace NewHyOnPlayer
             };
 
             var orderedIds = pageList?.PLI_Pages ?? new List<string>();
+            // 같은 화면구성(GUID)이 여러 번 들어갈 수 있으므로 n번째 등장은 PLI_Pages의 n번째 위치로 대응시킨다.
+            var pageOccurrences = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var page in pages ?? new List<AndoW.Shared.PageInfoClass>())
             {
                 if (page == null)
@@ -871,11 +873,15 @@ namespace NewHyOnPlayer
                     continue;
                 }
 
+                string pageKey = page.PIC_GUID ?? string.Empty;
+                pageOccurrences.TryGetValue(pageKey, out int occurrence);
+                pageOccurrences[pageKey] = occurrence + 1;
+
                 var pageEntry = new AndoW.Shared.ContractPagePayload
                 {
                     PageId = page.PIC_GUID ?? string.Empty,
                     PageName = page.PIC_PageName ?? string.Empty,
-                    OrderIndex = orderedIds.IndexOf(page.PIC_GUID),
+                    OrderIndex = IndexOfPageOccurrence(orderedIds, page.PIC_GUID, occurrence),
                     PlayHour = page.PIC_PlaytimeHour,
                     PlayMinute = page.PIC_PlaytimeMinute,
                     PlaySecond = page.PIC_PlaytimeSecond,
@@ -948,6 +954,19 @@ namespace NewHyOnPlayer
 
             payload.Pages = payload.Pages.OrderBy(x => x.OrderIndex).ToList();
             return payload;
+        }
+
+        private static int IndexOfPageOccurrence(List<string> orderedIds, string pageId, int occurrence)
+        {
+            for (int i = 0; i < orderedIds.Count; i++)
+            {
+                if (string.Equals(orderedIds[i], pageId, StringComparison.Ordinal) && occurrence-- == 0)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private Dictionary<string, RethinkContentPeriod> FetchContentPeriods(IEnumerable<string> contentGuids)

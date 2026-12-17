@@ -51,72 +51,41 @@ namespace AndoW_Manager
             }
         }
 
-        public void ShiftDownDataInfo(PageInfoClass paramCls, string paramPageListName)
+        // 같은 화면구성(GUID)이 플레이리스트에 여러 번 들어갈 수 있으므로 위치(0부터)로 대상을 찾는다.
+        private bool TryLoadPageAt(string pageListName, int index, string pageId)
         {
-            int idx = 0;
-            foreach (PageInfoClass item in g_PageInfoClassList)
-            {
-                if (item.PIC_GUID == paramCls.PIC_GUID)
-                {
-                    break;
-                }
-                idx++;
-            }
-
-
-            if (idx == (g_PageInfoClassList.Count - 1))
-            {
-                return;
-            }
-            else
-            {
-                if (idx < (g_PageInfoClassList.Count - 1))
-                {
-                    g_PageInfoClassList.RemoveAt(idx);
-                    idx++;
-
-                    PageInfoClass tmpCls = new PageInfoClass();
-                    tmpCls.CopyData(paramCls);
-
-                    g_PageInfoClassList.Insert(idx, tmpCls);
-                    SavePageList(paramPageListName);
-                }
-            }
-
+            LoadPagesForList(pageListName);
+            return index >= 0
+                && index < g_PageInfoClassList.Count
+                && g_PageInfoClassList[index].PIC_GUID == pageId;
         }
 
-        public void ShiftUpDataInfo(PageInfoClass paramCls, string paramPageListName)
+        public int ShiftDownDataInfo(string pageListName, int index, string pageId)
         {
-            int idx = 0;
-            foreach (PageInfoClass item in g_PageInfoClassList)
+            if (TryLoadPageAt(pageListName, index, pageId) == false || index >= g_PageInfoClassList.Count - 1)
             {
-                if (item.PIC_GUID == paramCls.PIC_GUID)
-                {
-                    break;
-                }
-                idx++;
+                return index;
             }
 
+            PageInfoClass item = g_PageInfoClassList[index];
+            g_PageInfoClassList.RemoveAt(index);
+            g_PageInfoClassList.Insert(index + 1, item);
+            SavePageList(pageListName);
+            return index + 1;
+        }
 
-            if (idx == 0)
+        public int ShiftUpDataInfo(string pageListName, int index, string pageId)
+        {
+            if (TryLoadPageAt(pageListName, index, pageId) == false || index == 0)
             {
-                return;
-            }
-            else
-            {
-                if (idx > 0)
-                {
-                    g_PageInfoClassList.RemoveAt(idx);
-                    idx--;
-
-                    PageInfoClass tmpCls = new PageInfoClass();
-                    tmpCls.CopyData(paramCls);
-
-                    g_PageInfoClassList.Insert(idx, tmpCls);
-                    SavePageList(paramPageListName);
-                }
+                return index;
             }
 
+            PageInfoClass item = g_PageInfoClassList[index];
+            g_PageInfoClassList.RemoveAt(index);
+            g_PageInfoClassList.Insert(index - 1, item);
+            SavePageList(pageListName);
+            return index - 1;
         }
 
         public bool CheckExistSamename(string paramName)
@@ -171,14 +140,19 @@ namespace AndoW_Manager
         {
             int idx = paramIdx - 1;
 
-            if (idx > -1 && idx < g_PageInfoClassList.Count)
+            if (newCls != null && TryLoadPageAt(pageListName, idx, newCls.PIC_GUID))
             {
+                // 같은 화면구성은 한 문서를 공유하므로 목록 안의 같은 GUID 항목을 모두 갱신한다.
+                for (int i = 0; i < g_PageInfoClassList.Count; i++)
+                {
+                    if (g_PageInfoClassList[i].PIC_GUID == newCls.PIC_GUID)
+                    {
+                        PageInfoClass tmpCls = new PageInfoClass();
+                        tmpCls.CopyData(newCls);
+                        g_PageInfoClassList[i] = tmpCls;
+                    }
+                }
 
-                g_PageInfoClassList.RemoveAt(idx);
-
-                PageInfoClass tmpCls = new PageInfoClass();
-                tmpCls.CopyData(newCls);
-                g_PageInfoClassList.Insert(idx, tmpCls);
                 SavePageList(pageListName);
             }
         }
@@ -201,36 +175,21 @@ namespace AndoW_Manager
             SavePageList(g_PageListName);
         }
 
-        public void DeletePageInfoClass(string pageListName, PageInfoClass newCls)
+        public void DeletePageInfoClass(string pageListName, PageInfoClass newCls, int index)
         {
             if (string.IsNullOrWhiteSpace(pageListName) || newCls == null)
             {
                 return;
             }
 
-            int idx = -1;
-
-            for (int i = 0; i < g_PageInfoClassList.Count; i++)
-            {
-                PageInfoClass item = g_PageInfoClassList[i];
-                bool isSamePage = string.IsNullOrWhiteSpace(newCls.PIC_GUID) == false
-                    ? item.PIC_GUID == newCls.PIC_GUID
-                    : item.PIC_PageName == newCls.PIC_PageName;
-                if (isSamePage)
-                {
-                    idx = i;
-                    break;
-                }
-            }
-
-            if (idx < 0 || idx >= g_PageInfoClassList.Count)
+            if (TryLoadPageAt(pageListName, index, newCls.PIC_GUID) == false)
             {
                 Page2.Instance.RefreshPageListOfSelectedPageList();
                 return;
             }
 
-            g_PageInfoClassList.RemoveAt(idx);
-            DataShop.Instance.g_PageListInfoManager.RemovePageFromPlaylist(pageListName, newCls.PIC_GUID);
+            int occurrence = g_PageInfoClassList.Take(index).Count(x => x.PIC_GUID == newCls.PIC_GUID);
+            DataShop.Instance.g_PageListInfoManager.RemovePageOccurrenceFromPlaylist(pageListName, newCls.PIC_GUID, occurrence);
             LoadPageList(pageListName);
         }
 
@@ -247,7 +206,10 @@ namespace AndoW_Manager
 
             if (g_PageInfoClassList.Count > 0)
             {
-                InsertMany(g_PageInfoClassList);
+                // 중복 화면구성은 같은 문서이므로 GUID당 한 번만 저장한다.
+                InsertMany(g_PageInfoClassList
+                    .GroupBy(x => x.PIC_GUID)
+                    .Select(x => x.First()));
             }
 
             pageList.PLI_Pages = g_PageInfoClassList.Select(x => x.PIC_GUID).ToList();
@@ -299,7 +261,7 @@ namespace AndoW_Manager
                     continue;
                 }
 
-                if (list.PLI_Pages != null && list.PLI_Pages.Remove(target.PIC_GUID))
+                if (list.PLI_Pages != null && list.PLI_Pages.RemoveAll(x => x == target.PIC_GUID) > 0)
                 {
                     DataShop.Instance.g_PageListInfoManager.SavePageList(list);
                 }

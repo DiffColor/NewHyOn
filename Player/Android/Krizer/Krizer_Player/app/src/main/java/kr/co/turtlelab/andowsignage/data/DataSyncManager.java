@@ -574,6 +574,7 @@ public class DataSyncManager {
 
         List<String> orderedIds = pageList == null ? new ArrayList<>() : pageList.getPages();
         if (pages != null) {
+            Map<String, Integer> pageOccurrences = new HashMap<>();
             for (int i = 0; i < pages.size(); i++) {
                 RethinkModels.PageInfoRecord page = pages.get(i);
                 if (page == null) {
@@ -582,7 +583,7 @@ public class DataSyncManager {
                 UpdatePayloadModels.ContractPagePayload pageEntry = new UpdatePayloadModels.ContractPagePayload();
                 pageEntry.PageId = page.getGuid();
                 pageEntry.PageName = page.getPageName();
-                pageEntry.OrderIndex = orderedIds == null ? i : orderedIds.indexOf(page.getGuid());
+                pageEntry.OrderIndex = orderedIds == null ? i : indexOfPageOccurrence(orderedIds, page.getGuid(), nextPageOccurrence(pageOccurrences, page.getGuid()));
                 if (pageEntry.OrderIndex < 0) {
                     pageEntry.OrderIndex = i;
                 }
@@ -770,12 +771,13 @@ public class DataSyncManager {
         result.playlistId = listName;
         result.playlistName = listName;
         List<String> orderedIds = pageList.PLI_Pages == null ? new ArrayList<>() : pageList.PLI_Pages;
+        Map<String, Integer> pageOccurrences = new HashMap<>();
         for (int i = 0; i < pages.size(); i++) {
             UpdatePayloadModels.PageInfoClass page = pages.get(i);
             UpdateQueueContract.PagePayload pageEntry = new UpdateQueueContract.PagePayload();
             pageEntry.pageId = page.PIC_GUID;
             pageEntry.pageName = page.PIC_PageName;
-            int orderIndex = orderedIds.indexOf(page.PIC_GUID);
+            int orderIndex = indexOfPageOccurrence(orderedIds, page.PIC_GUID, nextPageOccurrence(pageOccurrences, page.PIC_GUID));
             if (orderIndex < 0) {
                 orderIndex = i;
             }
@@ -1309,7 +1311,9 @@ public class DataSyncManager {
             });
 
             for (UpdateQueueContract.PagePayload page : pagePayloads) {
-                RealmPage realmPage = r.createObject(RealmPage.class, page.pageId);
+                // 같은 화면구성이 여러 번 들어갈 수 있으므로 플레이리스트/순번이 포함된 로컬 ID를 기본키로 쓴다.
+                String localPageId = buildLocalPageId(payload.playlistName, page.pageId, page.orderIndex);
+                RealmPage realmPage = r.createObject(RealmPage.class, localPageId);
                 realmPage.setPageName(page.pageName);
                 realmPage.setPlaylistName(payload.playlistName);
                 realmPage.setOrderIndex(page.orderIndex);
@@ -1324,8 +1328,9 @@ public class DataSyncManager {
                 RealmList<RealmElement> realmElements = new RealmList<>();
                 if (page.elements != null) {
                     for (UpdateQueueContract.ElementPayload element : page.elements) {
-                        RealmElement realmElement = r.createObject(RealmElement.class, element.elementId);
-                        realmElement.setPageId(page.pageId);
+                        String localElementId = buildLocalElementId(localPageId, element.elementId, element.name);
+                        RealmElement realmElement = r.createObject(RealmElement.class, localElementId);
+                        realmElement.setPageId(localPageId);
                         realmElement.setName(element.name);
                         realmElement.setType(element.type);
                         realmElement.setWidth(element.width);
@@ -1337,9 +1342,11 @@ public class DataSyncManager {
 
                         RealmList<RealmContent> contents = new RealmList<>();
                             if (element.contents != null) {
-                                for (UpdateQueueContract.ContentPayload content : element.contents) {
-                        RealmContent realmContent = r.createObject(RealmContent.class, content.uid);
-                        realmContent.setElementId(element.elementId);
+                                for (int contentIndex = 0; contentIndex < element.contents.size(); contentIndex++) {
+                        UpdateQueueContract.ContentPayload content = element.contents.get(contentIndex);
+                        String localContentId = buildLocalContentId(localElementId, content.uid, contentIndex);
+                        RealmContent realmContent = r.createObject(RealmContent.class, localContentId);
+                        realmContent.setElementId(localElementId);
                         realmContent.setFileName(content.fileName);
                         String relativePath = resolveRelativePathFromPayload(content);
                         String absolutePath = toLocalAbsolutePath(relativePath);
@@ -1785,5 +1792,45 @@ public class DataSyncManager {
         boolean allMoved = true;
         Set<String> movedRelativePaths = new HashSet<>();
         String lastError = "";
+    }
+
+    private String buildLocalPageId(String playlistName, String pageId, int orderIndex) {
+        return normalizeKeyPart(playlistName) + "_page_" + Math.max(0, orderIndex) + "_" + normalizeKeyPart(pageId);
+    }
+
+    private String buildLocalElementId(String localPageId, String elementId, String elementName) {
+        String rawElementId = !TextUtils.isEmpty(elementId) ? elementId : elementName;
+        return normalizeKeyPart(localPageId) + "_element_" + normalizeKeyPart(rawElementId);
+    }
+
+    private String buildLocalContentId(String localElementId, String contentUid, int contentIndex) {
+        return normalizeKeyPart(localElementId) + "_content_" + Math.max(0, contentIndex) + "_" + normalizeKeyPart(contentUid);
+    }
+
+    private String normalizeKeyPart(String value) {
+        if (TextUtils.isEmpty(value)) {
+            return "empty";
+        }
+        return value.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    // 같은 화면구성(GUID)이 플레이리스트에 여러 번 들어갈 수 있으므로 n번째 등장은 PLI_Pages의 n번째 위치로 대응시킨다.
+    private static int nextPageOccurrence(Map<String, Integer> occurrences, String pageId) {
+        Integer count = occurrences.get(pageId);
+        int value = count == null ? 0 : count;
+        occurrences.put(pageId, value + 1);
+        return value;
+    }
+
+    private static int indexOfPageOccurrence(List<String> orderedIds, String pageId, int occurrence) {
+        if (orderedIds == null) {
+            return -1;
+        }
+        for (int i = 0; i < orderedIds.size(); i++) {
+            if (TextUtils.equals(orderedIds.get(i), pageId) && occurrence-- == 0) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

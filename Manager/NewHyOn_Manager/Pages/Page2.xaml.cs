@@ -40,6 +40,8 @@ namespace AndoW_Manager
         string g_CurrentSelectedPageListName = string.Empty;
 
         public PageInfoClass g_CurrentSelectedPageInfo = new PageInfoClass();
+        // 같은 화면구성이 여러 번 들어갈 수 있으므로 선택은 위치(0부터)로 구분한다.
+        int g_CurrentSelectedPageIndex = -1;
 
         List<PageListNameElement> g_PageListNameElementList = new List<PageListNameElement>();
         private ObservableCollection<SavedPageElement2> _savedPageElements = new ObservableCollection<SavedPageElement2>();
@@ -150,7 +152,8 @@ namespace AndoW_Manager
                 return;
             }
 
-            DataShop.Instance.g_PageInfoManager.ShiftDownDataInfo(g_CurrentSelectedPageInfo, this.g_CurrentSelectedPageListName);
+            g_CurrentSelectedPageIndex = DataShop.Instance.g_PageInfoManager.ShiftDownDataInfo(
+                this.g_CurrentSelectedPageListName, g_CurrentSelectedPageIndex, g_CurrentSelectedPageInfo.PIC_GUID);
 
             RefreshPageListOfSelectedPageList(g_CurrentSelectedPageListName);
         }
@@ -162,7 +165,8 @@ namespace AndoW_Manager
                 return;
             }
 
-            DataShop.Instance.g_PageInfoManager.ShiftUpDataInfo(g_CurrentSelectedPageInfo, this.g_CurrentSelectedPageListName);
+            g_CurrentSelectedPageIndex = DataShop.Instance.g_PageInfoManager.ShiftUpDataInfo(
+                this.g_CurrentSelectedPageListName, g_CurrentSelectedPageIndex, g_CurrentSelectedPageInfo.PIC_GUID);
 
             RefreshPageListOfSelectedPageList(g_CurrentSelectedPageListName);
 
@@ -393,7 +397,7 @@ namespace AndoW_Manager
                 NoListStackPanel.Visibility = System.Windows.Visibility.Visible;
             }
 
-            SelectPageInfoOfPageList(g_CurrentSelectedPageInfo);
+            SwitchSelectedPage(g_CurrentSelectedPageInfo, g_CurrentSelectedPageIndex);
         }
 
 
@@ -503,9 +507,19 @@ namespace AndoW_Manager
         }
 
 
-        public void DeletePageInfoOfPageList(PageInfoClass paramCls)
+        public void DeletePageInfoOfPageList(PageInfoClass paramCls, int paramIdx)
         {
-            DataShop.Instance.g_PageInfoManager.DeletePageInfoClass(g_CurrentSelectedPageListName, paramCls);
+            int index = paramIdx - 1;
+            DataShop.Instance.g_PageInfoManager.DeletePageInfoClass(g_CurrentSelectedPageListName, paramCls, index);
+
+            if (index == g_CurrentSelectedPageIndex)
+            {
+                g_CurrentSelectedPageIndex = -1;
+            }
+            else if (index < g_CurrentSelectedPageIndex)
+            {
+                g_CurrentSelectedPageIndex--;
+            }
 
             RefreshPageListOfSelectedPageList(g_CurrentSelectedPageListName);
             MainWindow.Instance.RefreshSavedPageList();
@@ -558,17 +572,18 @@ namespace AndoW_Manager
         }
 
 
-        public void SelectPageInfoOfPageList(PageInfoClass paramCls)
+        public void SelectPageInfoOfPageList(PageInfoClass paramCls, int paramIdx)
         {
             g_CurrentSelectedPageInfo.CopyData(paramCls);
-            SwitchSelectedPage(paramCls);
+            g_CurrentSelectedPageIndex = paramIdx - 1;
+            SwitchSelectedPage(paramCls, g_CurrentSelectedPageIndex);
         }
 
-        private void SwitchSelectedPage(PageInfoClass paramCls)
+        private void SwitchSelectedPage(PageInfoClass paramCls, int index)
         {
             foreach (PageInfoElement pie in ContentsElementsStackPannel2.Children)
             {
-                if (pie.g_PageInfoClass.PIC_GUID.Equals(paramCls.PIC_GUID))
+                if (pie.g_Idx - 1 == index && pie.g_PageInfoClass.PIC_GUID.Equals(paramCls.PIC_GUID))
                 {
                     pie.Selected = true;
                     continue;
@@ -657,6 +672,11 @@ namespace AndoW_Manager
 
         public void SelectPageList(string paramPageListName)
         {
+            if (g_CurrentSelectedPageListName != paramPageListName)
+            {
+                g_CurrentSelectedPageIndex = -1;
+            }
+
             g_CurrentSelectedPageListName = paramPageListName;
             CurrentPageListName.Text = string.Format("[{0}]", paramPageListName);
 

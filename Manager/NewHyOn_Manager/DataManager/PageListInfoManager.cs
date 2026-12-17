@@ -86,24 +86,33 @@ namespace AndoW_Manager
                 list.PLI_Pages = new List<string>();
             }
 
-            if (!list.PLI_Pages.Contains(pageId))
-            {
-                list.PLI_Pages.Add(pageId);
-                SavePageList(list);
-            }
+            // 같은 화면구성을 여러 번 넣을 수 있도록 중복을 허용한다.
+            list.PLI_Pages.Add(pageId);
+            SavePageList(list);
         }
 
-        public void RemovePageFromPlaylist(string pageListName, string pageId)
+        public void RemovePageOccurrenceFromPlaylist(string pageListName, string pageId, int occurrence)
         {
             var list = GetPageListByName(pageListName);
-            if (list == null || list.PLI_Pages == null)
+            if (list == null || list.PLI_Pages == null || occurrence < 0)
             {
                 return;
             }
 
-            if (list.PLI_Pages.Remove(pageId))
+            // 같은 화면구성이 여러 번 들어갈 수 있으므로 해당 GUID의 occurrence번째(0부터) 항목만 지운다.
+            for (int i = 0; i < list.PLI_Pages.Count; i++)
             {
-                SavePageList(list);
+                if (list.PLI_Pages[i] != pageId)
+                {
+                    continue;
+                }
+
+                if (occurrence-- == 0)
+                {
+                    list.PLI_Pages.RemoveAt(i);
+                    SavePageList(list);
+                    return;
+                }
             }
         }
 

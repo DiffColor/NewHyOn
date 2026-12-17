@@ -1340,7 +1340,17 @@ export class NewHyOnPlayerApp {
     fallbackIndex: number,
   ): number {
     const pageKey = this.pageIdentityKey(page, fallbackIndex);
-    const byKey = manifest.pages.findIndex((candidate, index) => this.pageIdentityKey(candidate, index) === pageKey);
+    // 같은 화면구성이 플레이리스트에 여러 번 들어갈 수 있으므로 현재 위치에서 가장 가까운 항목을 고른다.
+    let byKey = -1;
+    manifest.pages.forEach((candidate, index) => {
+      if (this.pageIdentityKey(candidate, index) !== pageKey) {
+        return;
+      }
+
+      if (byKey < 0 || Math.abs(index - fallbackIndex) < Math.abs(byKey - fallbackIndex)) {
+        byKey = index;
+      }
+    });
     if (byKey >= 0) {
       return byKey;
     }
