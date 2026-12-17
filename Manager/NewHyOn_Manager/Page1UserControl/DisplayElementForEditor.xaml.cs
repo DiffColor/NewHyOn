@@ -514,17 +514,14 @@ namespace AndoW_Manager
 
         public void RefreshContentsInfoList(List<ContentsInfoClass> paramList)
         {
-            if (paramList.Count > 0)
-            {
-                this.g_ElementInfoClass.EIF_ContentsInfoClassList.Clear();
+            // 일괄편집에서 전체 삭제하면 빈 목록이 넘어오므로 개수와 관계없이 그대로 반영한다.
+            this.g_ElementInfoClass.EIF_ContentsInfoClassList.Clear();
 
-                foreach (ContentsInfoClass item in paramList)
-                {
-                    ContentsInfoClass tmpCls = new ContentsInfoClass();
-                    tmpCls.CopyData(item);
-                    this.g_ElementInfoClass.EIF_ContentsInfoClassList.Add(tmpCls);
-                }
-                
+            foreach (ContentsInfoClass item in paramList ?? new List<ContentsInfoClass>())
+            {
+                ContentsInfoClass tmpCls = new ContentsInfoClass();
+                tmpCls.CopyData(item);
+                this.g_ElementInfoClass.EIF_ContentsInfoClassList.Add(tmpCls);
             }
 
             DisplayContentsListCount();
