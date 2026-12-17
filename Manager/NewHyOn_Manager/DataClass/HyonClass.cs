@@ -403,6 +403,12 @@ namespace AndoW_Manager
 
         public void CopyData(ElementInfoClass tmpData)
         {
+            // 자기 자신을 복사하면 아래 Clear()가 원본 콘텐츠 목록까지 비운다.
+            if (tmpData == null || ReferenceEquals(this, tmpData))
+            {
+                return;
+            }
+
             this.EIF_Name = tmpData.EIF_Name;
             this.EIF_Type = tmpData.EIF_Type;
             this.EIF_RowVal = tmpData.EIF_RowVal;
