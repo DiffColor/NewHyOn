@@ -220,7 +220,13 @@ namespace AndoW_Manager
                 RefreshPageNameList();
 
                 bool addedPage = false;
-                if (pageDefinition != null)
+                // 저장할 때마다 호출되므로, 기본 플레이리스트에 이미 들어 있으면 다시 넣지 않는다.
+                // (플레이리스트 내 중복 허용은 사용자가 직접 추가/복제할 때만 적용)
+                var defaultList = DataShop.Instance.g_PageListInfoManager.GetPageListByName(pagename);
+                bool alreadyInList = pageDefinition != null
+                    && defaultList?.PLI_Pages != null
+                    && defaultList.PLI_Pages.Contains(pageDefinition.PIC_GUID);
+                if (pageDefinition != null && alreadyInList == false)
                 {
                     AddPageToPageList(pagename, pageDefinition);
                     addedPage = true;
