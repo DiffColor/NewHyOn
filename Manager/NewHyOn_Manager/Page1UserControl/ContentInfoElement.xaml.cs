@@ -84,6 +84,10 @@ namespace AndoW_Manager
             if (ShowPeriodInfo && Page1.Instance != null && IsFileBasedContent(g_ContentsInfoClass))
             {
                 sPD = Page1.Instance.GetPeriodData(g_ContentsInfoClass.CIF_StrGUID);
+                if (!HasPeriodValue(sPD))
+                {
+                    sPD = null;
+                }
             }
 
             if (sPD != null)
@@ -305,6 +309,16 @@ namespace AndoW_Manager
 
             return !content.CIF_ContentType.Equals(ContentType.WebSiteURL.ToString(), System.StringComparison.OrdinalIgnoreCase)
                 && !content.CIF_ContentType.Equals(ContentType.Browser.ToString(), System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 재생시간만 저장해도 빈 PeriodData가 생성되므로, 날짜/시간 값이 하나도 없으면 기간 미설정으로 본다.
+        private static bool HasPeriodValue(PeriodData period)
+        {
+            return period != null
+                && (!string.IsNullOrWhiteSpace(period.StartDate)
+                    || !string.IsNullOrWhiteSpace(period.EndDate)
+                    || !string.IsNullOrWhiteSpace(period.StartTime)
+                    || !string.IsNullOrWhiteSpace(period.EndTime));
         }
 
         private static string BuildPeriodDisplayText(PeriodData period)
