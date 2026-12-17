@@ -137,13 +137,28 @@ namespace NewHyOnPlayer.PlaybackModes
             {
                 try
                 {
-                    SeamlessPagePlaybackRequest request = BuildNextPlaybackRequest();
-                    if (request == null || request.CurrentPage == null || !IsVersionCurrent(version))
+                    // 재생 가능한 항목이 없는 페이지(요소 없음/파일 없음/기간 외)는 건너뛰고 다음 페이지를 재생한다.
+                    // 한 바퀴를 다 돌아도 재생할 페이지가 없을 때만 화면을 숨긴다.
+                    int skippedEmptyPages = 0;
+                    while (true)
                     {
-                        return;
-                    }
+                        SeamlessPagePlaybackRequest request = BuildNextPlaybackRequest();
+                        if (request == null || request.CurrentPage == null || !IsVersionCurrent(version))
+                        {
+                            return;
+                        }
 
-                    await ShowPageInternalAsync(version, request.CurrentPage, request.NextPage, request.PlaylistName).ConfigureAwait(false);
+                        int pageCount = owner?.g_PageInfoManager?.g_PageInfoClassList?.Count ?? 0;
+                        bool allowSkipEmptyPage = skippedEmptyPages + 1 < pageCount;
+                        bool skipped = await ShowPageInternalAsync(version, request.CurrentPage, request.NextPage, request.PlaylistName, allowSkipEmptyPage).ConfigureAwait(false);
+                        if (!skipped)
+                        {
+                            return;
+                        }
+
+                        skippedEmptyPages++;
+                        Logger.WriteLog($"재생 가능한 항목이 없는 페이지를 건너뜀: {request.CurrentPage.PIC_PageName} ({request.CurrentPage.PIC_GUID})", Logger.GetLogFileName());
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -434,7 +449,8 @@ namespace NewHyOnPlayer.PlaybackModes
             ClearReservedLayoutState();
         }
 
-        private async Task ShowPageInternalAsync(int version, SharedPageInfoClass currentPage, SharedPageInfoClass nextPage, string playlistName)
+        // 반환값: 현재 페이지에 재생 가능한 항목이 없어 건너뛰었으면 true (호출자가 다음 페이지를 이어서 요청한다).
+        private async Task<bool> ShowPageInternalAsync(int version, SharedPageInfoClass currentPage, SharedPageInfoClass nextPage, string playlistName, bool allowSkipEmptyPage)
         {
             Task<SeamlessPagePlan> currentTask = coordinator.BuildPagePlanAsync(currentPage, playlistName);
             Task<SeamlessPagePlan> nextTask = nextPage != null
@@ -445,10 +461,17 @@ namespace NewHyOnPlayer.PlaybackModes
             SeamlessPagePlan nextPlan = await nextTask.ConfigureAwait(false);
             if (currentPlan == null || !IsVersionCurrent(version))
             {
-                return;
+                return false;
+            }
+
+            if (allowSkipEmptyPage && CountPlayableItems(currentPlan) == 0)
+            {
+                // 지금 재생 중인 레이아웃은 그대로 두고 다음 페이지로 넘어간다.
+                return true;
             }
 
             await PresentPreparedPlansAsync(version, currentPlan, nextPlan).ConfigureAwait(false);
+            return false;
         }
 
         private async Task PresentPreparedPlansAsync(int version, SeamlessPagePlan currentPlan, SeamlessPagePlan nextPlan)
@@ -780,7 +803,7 @@ namespace NewHyOnPlayer.PlaybackModes
                 return new SeamlessPagePlaybackRequest
                 {
                     CurrentPage = currentPage,
-                    NextPage = GetPageDefinitionByIndex(owner.g_PageIndex),
+                    NextPage = GetNextPreparablePageDefinition(owner.g_PageIndex),
                     PlaylistName = playlistName
                 };
             }
@@ -1515,6 +1538,36 @@ namespace NewHyOnPlayer.PlaybackModes
 
             string pageName = owner.g_PageInfoManager.g_PageInfoClassList[index].PIC_PageName;
             return owner.g_PageInfoManager.GetPageDefinition(pageName);
+        }
+
+        // 다음 페이지를 대기 레이아웃에 미리 준비할 때, 요소가 없는 등 재생할 수 없는 페이지는 건너뛰고
+        // 그 다음 재생 가능한 페이지를 준비해 전환이 끊기지 않게 한다.
+        private SharedPageInfoClass GetNextPreparablePageDefinition(int index)
+        {
+            int count = owner?.g_PageInfoManager?.g_PageInfoClassList?.Count ?? 0;
+            for (int offset = 0; offset < count; offset++)
+            {
+                SharedPageInfoClass candidate = GetPageDefinitionByIndex((Math.Max(0, index) + offset) % count);
+                if (candidate != null && !IsPageWithoutPlayableElements(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return GetPageDefinitionByIndex(index);
+        }
+
+        // 요소가 없거나, 미디어 요소만 있는데 재생 가능한 콘텐츠가 하나도 없는 페이지.
+        private bool IsPageWithoutPlayableElements(SharedPageInfoClass page)
+        {
+            if (page?.PIC_Elements == null || page.PIC_Elements.Count == 0)
+            {
+                return true;
+            }
+
+            bool onlyMedia = page.PIC_Elements.All(element =>
+                TryParseDisplayType(element?.EIF_Type, out DisplayType displayType) && displayType == DisplayType.Media);
+            return onlyMedia && !PageHasPlayableContent(page);
         }
 
         private static bool TryParseDisplayType(string rawType, out DisplayType displayType)
