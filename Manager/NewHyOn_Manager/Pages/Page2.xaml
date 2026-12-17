@@ -147,7 +147,16 @@
                     VirtualizingPanel.ScrollUnit="Pixel"
                     VirtualizingPanel.VirtualizationMode="Recycling"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                    ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <wpftk:VirtualizingItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <wpftk:VirtualizingWrapPanel
+                                Orientation="Horizontal"
+                                SpacingMode="None"
+                                AllowDifferentSizedItems="True"/>
+                        </ItemsPanelTemplate>
+                    </wpftk:VirtualizingItemsControl.ItemsPanel>
+                </wpftk:VirtualizingItemsControl>
             </Grid>
             <Button x:Name="BtnWin_close" VerticalAlignment="Top" Style="{DynamicResource Btn_defaultSW}" HorizontalAlignment="Right" Click="BtnWin_close_Click" BorderThickness="1,1,1,2" Foreground="White" Grid.Column="1" Margin="0,5,7,0" Width="30" Height="30">
                 <StackPanel Orientation="Horizontal">
