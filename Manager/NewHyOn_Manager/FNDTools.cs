@@ -131,6 +131,18 @@ namespace AndoW_Manager
             return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "rustdesk.exe");
         }
 
+        // --connect 인자는 이미 떠 있는 RustDesk에 전달되지 않아 두 번째 접속이 버려진다.
+        // rustdesk:// 링크는 떠 있는 인스턴스로 넘어가 접속이 추가되므로 여러 플레이어를 동시에 열 수 있다.
+        public static string BuildRustDeskConnectArgument(string target, string password)
+        {
+            string url = "rustdesk://connection/new/" + Uri.EscapeDataString(target ?? string.Empty);
+            if (string.IsNullOrEmpty(password) == false)
+            {
+                url += "?password=" + Uri.EscapeDataString(password);
+            }
+            return "\"" + url + "\"";
+        }
+
         // RustDesk ID는 공백 없는 ASCII 숫자만 허용한다.
         public static string NormalizeRustDeskId(string value)
         {
