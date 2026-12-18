@@ -164,7 +164,7 @@ namespace AndoW_Manager
                 return;
             }
 
-            ProcessTools.LaunchProcess(rustDeskExePath, false, $"--connect {target} --password 123qwe");
+            ProcessTools.LaunchProcess(rustDeskExePath, false, FNDTools.BuildRustDeskConnectArgument(target, "123qwe"));
         }
 
         private void LaunchingTizenRemoteControl()
