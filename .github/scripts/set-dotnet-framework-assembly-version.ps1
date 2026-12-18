@@ -18,13 +18,15 @@ function Resolve-VersionFromTag {
         [string]$ExpectedPrefix
     )
 
+    # Optional "-<suffix>" marks a branch pre-release (e.g. v1.4.34-p5t79); only the numeric part goes into the assembly version.
+    $suffixPattern = "(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?"
     $patterns = New-Object System.Collections.Generic.List[string]
     if (-not [string]::IsNullOrWhiteSpace($ExpectedPrefix)) {
         $escapedPrefix = [regex]::Escape($ExpectedPrefix.Trim())
-        $patterns.Add("^${escapedPrefix}-v(?<version>\d+\.\d+\.\d+(?:\.\d+)?)$")
+        $patterns.Add("^${escapedPrefix}-v(?<version>\d+\.\d+\.\d+(?:\.\d+)?)${suffixPattern}$")
     }
 
-    $patterns.Add("^v(?<version>\d+\.\d+\.\d+(?:\.\d+)?)$")
+    $patterns.Add("^v(?<version>\d+\.\d+\.\d+(?:\.\d+)?)${suffixPattern}$")
 
     foreach ($pattern in $patterns) {
         $match = [regex]::Match($InputTag, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
@@ -34,10 +36,10 @@ function Resolve-VersionFromTag {
     }
 
     if ([string]::IsNullOrWhiteSpace($ExpectedPrefix)) {
-        throw "Unsupported tag format '$InputTag'. Expected v<major>.<minor>.<build>[.<revision>]."
+        throw "Unsupported tag format '$InputTag'. Expected v<major>.<minor>.<build>[.<revision>][-<suffix>]."
     }
 
-    throw "Unsupported tag format '$InputTag'. Expected ${ExpectedPrefix}-v<major>.<minor>.<build>[.<revision>] or v<major>.<minor>.<build>[.<revision>]."
+    throw "Unsupported tag format '$InputTag'. Expected ${ExpectedPrefix}-v<major>.<minor>.<build>[.<revision>][-<suffix>] or v<major>.<minor>.<build>[.<revision>][-<suffix>]."
 }
 
 $normalizedTag = $Tag.Trim()

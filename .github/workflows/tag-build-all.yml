@@ -692,6 +692,9 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
+          # vX.Y.Z = main release (Latest); vX.Y.Z-<suffix> = branch pre-release, never Latest.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
           files: |
             release-assets/manager/*.zip
             release-assets/player-windows/*.zip
